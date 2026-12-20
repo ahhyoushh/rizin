@@ -528,7 +528,7 @@ RZ_IPI bool ppc_decrements_ctr(RZ_BORROW cs_insn *insn, const cs_mode mode) {
  * \return RzILOpBool* The value of the bit at position \p pos in the CR register.
  * Or IL_FALSE for invalid access.
  */
-static RZ_OWN RzILOpBool *get_cr_bit(const ut8 pos) {
+RZ_IPI RZ_OWN RzILOpBool *ppc_get_cr_bit(const ut8 pos) {
 	if (pos > 63 || pos < 32) {
 		RZ_LOG_WARN("Undefined access into CR register.\n");
 		return IL_FALSE;
@@ -739,7 +739,7 @@ RZ_IPI RZ_OWN RzILOpPure *ppc_get_branch_cond(const csh handle, RZ_BORROW cs_ins
 	case PPC_INS_BCLRL:
 #if CS_NEXT_VERSION >= 6
 		ctr_cond_fullfilled = ITE(decr_ctr, XOR(NON_ZERO(VARG("ctr")), check_ctr_is_zero), IL_TRUE);
-		cr_cond_fullfilled = ITE(test_cr_bit, XOR(get_cr_bit(bi + 32), INV(check_cr_bit_is_one)), IL_TRUE);
+		cr_cond_fullfilled = ITE(test_cr_bit, XOR(ppc_get_cr_bit(bi + 32), INV(check_cr_bit_is_one)), IL_TRUE);
 		return AND(ctr_cond_fullfilled, cr_cond_fullfilled);
 #else
 		// BO_2 == 0: Decrement CTR
@@ -758,7 +758,7 @@ RZ_IPI RZ_OWN RzILOpPure *ppc_get_branch_cond(const csh handle, RZ_BORROW cs_ins
 		// BO_1 == 0: Check CR_bi == 0
 		// BO_1 == 1: Check CR_bi == 1
 		bo_1 = NON_ZERO(LOGAND(UN(5, 0b01000), VARLP("bo")));
-		cr_cond_fullfilled = OR(bo_0, XOR(get_cr_bit(bi + 32), INV(bo_1))); //  BO_0 | (CR_BI+32 ≡ BO_1)
+		cr_cond_fullfilled = OR(bo_0, XOR(ppc_get_cr_bit(bi + 32), INV(bo_1))); //  BO_0 | (CR_BI+32 ≡ BO_1)
 		return LET("bo", UN(5, bo), AND(cr_cond_fullfilled, ctr_cond_fullfilled));
 #endif
 	case PPC_INS_BCCTR:
@@ -794,12 +794,12 @@ RZ_IPI RZ_OWN RzILOpPure *ppc_get_branch_cond(const csh handle, RZ_BORROW cs_ins
 	case PPC_INS_BGECTRL:
 #endif
 #if CS_NEXT_VERSION >= 6
-		cr_cond_fullfilled = AND(test_cr_bit, XOR(get_cr_bit(bi + 32), INV(check_cr_bit_is_one)));
+		cr_cond_fullfilled = AND(test_cr_bit, XOR(ppc_get_cr_bit(bi + 32), INV(check_cr_bit_is_one)));
 		return cr_cond_fullfilled;
 #else
 		bo_0 = NON_ZERO(LOGAND(UN(5, 0b10000), VARLP("bo")));
 		bo_1 = NON_ZERO(LOGAND(UN(5, 0b01000), VARLP("bo")));
-		cr_cond_fullfilled = OR(bo_0, XOR(get_cr_bit(bi + 32), INV(bo_1))); //  BO_0 | (CR_BI+32 ≡ BO_1)
+		cr_cond_fullfilled = OR(bo_0, XOR(ppc_get_cr_bit(bi + 32), INV(bo_1))); //  BO_0 | (CR_BI+32 ≡ BO_1)
 
 		return LET("bo", UN(5, bo), cr_cond_fullfilled);
 	// CTR != 0

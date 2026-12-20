@@ -348,3 +348,88 @@ r3 = 0x9abcdef0
  spr_912: 0x12345678
 EOF
 RUN
+
+NAME=Load multiple words and logical operations of the condition register
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=ppc
+e asm.bits=32
+e cfg.bigendian=true
+wx 4d0022024d212a024d4232024d633a024d8023824da12b824dc233824de33b824e0021824e2129824e4231824e6339824e8021c24ea129c24ec231c24ee339c24f0020424f2128424f4230424f6338424f8022424fa12a424fc232424fe33a424d0021024d2129024d4231024d6339024d8023424da12b424dc233424de33b424def7a424def7982bba10014 @ 0
+wx 111111112222222233333333 @ 0xc0
+pi 3 @ 0x80
+aezi
+aezv r1 0xac
+aezv cr0 3
+aezv cr1 5
+echo -- crand
+aezs 4
+aezv cr2
+echo -- cror
+aezs 4
+aezv cr3
+echo -- crxor
+aezs 4
+aezv cr4
+echo -- crnand
+aezs 4
+aezv cr5
+echo -- crnor
+aezs 4
+aezv cr6
+echo -- creqv
+aezs 4
+aezv cr7
+echo -- crandc
+aezs 4
+aezv cr2
+echo -- crorc
+aezs 4
+aezv cr3
+echo -- crset, crclr
+aezv cr3 0
+aezs
+aezv cr3
+aezv cr3 0xf
+aezs
+aezv cr3
+echo -- lmw
+aezs
+aezv r29
+aezv r30
+aezv r31
+EOF
+EXPECT=<<EOF
+crset 4*cr3+un
+crclr 4*cr3+un
+lmw r29, 0x14(r1)
+r1 = 0xac
+cr0 = 0x3
+cr1 = 0x5
+-- crand
+ cr2: 0x1
+-- cror
+ cr3: 0x7
+-- crxor
+ cr4: 0x6
+-- crnand
+ cr5: 0xe
+-- crnor
+ cr6: 0x8
+-- creqv
+ cr7: 0x9
+-- crandc
+ cr2: 0x2
+-- crorc
+ cr3: 0xb
+-- crset, crclr
+cr3 = 0x0
+ cr3: 0x1
+cr3 = 0xf
+ cr3: 0xe
+-- lmw
+ r29: 0x11111111
+ r30: 0x22222222
+ r31: 0x33333333
+EOF
+RUN

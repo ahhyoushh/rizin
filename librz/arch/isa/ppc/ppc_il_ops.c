@@ -23,6 +23,48 @@ static RZ_OWN RZ_NULLABLE RzILOpPure *ra_or_zero(RZ_NULLABLE RZ_BORROW const cha
 	return VARG(reg_name);
 }
 
+/**
+ * \brief Returns the number of a general purpose register.
+ *
+ * \param handle The capstone handle.
+ * \param reg The capstone id of the register.
+ * \return The number, or PPC_GPR_COUNT if it is not a general purpose register.
+ */
+static ut32 gpr_number(csh handle, ut32 reg) {
+	const char *name = cs_reg_name(handle, reg);
+	if (!name || name[0] != 'r') {
+		return PPC_GPR_COUNT;
+	}
+	return RZ_MIN((ut32)strtoul(name + 1, NULL, 10), PPC_GPR_COUNT);
+}
+
+/**
+ * \brief Loads consecutive words into the registers from \p first to r31.
+ *
+ * \param handle The capstone handle.
+ * \param first The capstone id of the first register (RT).
+ * \param ea The address of the first word.
+ * \param mode The capstone mode.
+ * \return The effect which loads the registers, or NULL if \p first is not a general purpose register.
+ */
+static RZ_OWN RZ_NULLABLE RzILOpEffect *load_multiple(csh handle, ut32 first, RZ_NONNULL RZ_OWN RzILOpPure *ea, const cs_mode mode) {
+	ut32 index = gpr_number(handle, first);
+	if (index >= PPC_GPR_COUNT) {
+		rz_il_op_pure_free(ea);
+		return NULL;
+	}
+	// The sequence is built from the last register to the first one.
+	RzILOpEffect *loads = NULL;
+	for (ut32 i = PPC_GPR_COUNT - index; i > 0; i--) {
+		ut32 n = i - 1;
+		RzILOpPure *addr = n ? ADD(VARL("ea"), UA(n * 4)) : VARL("ea");
+		RzILOpPure *word = LOADW(PPC_WORD, addr);
+		RzILOpEffect *load = SETG(cs_reg_name(handle, first + n), IN_64BIT_MODE ? EXTZ(word) : word);
+		loads = loads ? SEQ2(load, loads) : load;
+	}
+	return SEQ2(SETL("ea", ea), loads);
+}
+
 static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, const cs_mode mode) {
 	rz_return_val_if_fail(handle && insn, EMPTY());
 	ut32 id = insn->id;
@@ -118,6 +160,12 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 			into_rt = LET("ea", ea, into_rt);
 		}
 		break;
+	// Multiple word
+	case PPC_INS_LMW:
+		base = ra_or_zero(rA);
+		disp = EXTEND(PPC_ARCH_BITS, S16(d));
+		ea = base ? ADD(base, disp) : disp;
+		return load_multiple(handle, INSOP(0).reg, ea, mode);
 	case PPC_INS_LWARX:
 	case PPC_INS_LDARX:
 		NOT_IMPLEMENTED;
@@ -219,8 +267,7 @@ static inline ut32 ppc_log_2(const ut32 v) {
  * \return The effect which stores the registers, or NULL if \p first is not a general purpose register.
  */
 static RZ_OWN RZ_NULLABLE RzILOpEffect *store_multiple(csh handle, ut32 first, RZ_NONNULL RZ_OWN RzILOpPure *ea, const cs_mode mode) {
-	const char *name = cs_reg_name(handle, first);
-	ut32 index = name && name[0] == 'r' ? (ut32)strtoul(name + 1, NULL, 10) : PPC_GPR_COUNT;
+	ut32 index = gpr_number(handle, first);
 	if (index >= PPC_GPR_COUNT) {
 		rz_il_op_pure_free(ea);
 		return NULL;
@@ -1705,6 +1752,83 @@ static RzILOpEffect *sys(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, const cs
 	}
 }
 
+/**
+ * \brief Lifts the logical operations between two bits of the CR: BT = BA op BB.
+ *
+ * \param id The capstone id of the instruction.
+ * \param word The encoded instruction: capstone does not name the bits in the same way in all its versions.
+ * \return The effect, or NULL if the instruction is not one of these operations.
+ */
+static RZ_OWN RZ_NULLABLE RzILOpEffect *cr_bits_op(ut32 id, ut32 word) {
+	static const char *fields[] = { "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7" };
+	const ut8 bt = (word >> 21) & 0x1f;
+	const ut8 ba = (word >> 16) & 0x1f;
+	const ut8 bb = (word >> 11) & 0x1f;
+	const char *field = fields[bt / 4];
+	const ut8 mask = 0x8 >> (bt % 4);
+
+	if (ba == bb) {
+		// The result of some operations does not depend on the bit, i.e. crclr and crset.
+		switch (id) {
+		default:
+			break;
+		case PPC_INS_CRXOR:
+		case PPC_INS_CRANDC:
+#if CS_NEXT_VERSION < 6
+		case PPC_INS_CRCLR:
+#endif
+			return SETG(field, LOGAND(VARG(field), UN(4, ~mask & 0xf)));
+		case PPC_INS_CREQV:
+		case PPC_INS_CRORC:
+#if CS_NEXT_VERSION < 6
+		case PPC_INS_CRSET:
+#endif
+			return SETG(field, LOGOR(VARG(field), UN(4, mask)));
+		}
+	}
+
+	RzILOpBool *a = ppc_get_cr_bit(ba + 32);
+	RzILOpBool *b = ppc_get_cr_bit(bb + 32);
+	RzILOpBool *bit = NULL;
+	switch (id) {
+	default:
+		rz_il_op_pure_free(a);
+		rz_il_op_pure_free(b);
+		NOT_IMPLEMENTED;
+	case PPC_INS_CRAND:
+		bit = AND(a, b);
+		break;
+	case PPC_INS_CRANDC:
+		bit = AND(a, INV(b));
+		break;
+	case PPC_INS_CRNAND:
+		bit = INV(AND(a, b));
+		break;
+	case PPC_INS_CROR:
+#if CS_NEXT_VERSION < 6
+	case PPC_INS_CRMOVE:
+#endif
+		bit = OR(a, b);
+		break;
+	case PPC_INS_CRORC:
+		bit = OR(a, INV(b));
+		break;
+	case PPC_INS_CRNOR:
+#if CS_NEXT_VERSION < 6
+	case PPC_INS_CRNOT:
+#endif
+		bit = INV(OR(a, b));
+		break;
+	case PPC_INS_CRXOR:
+		bit = XOR(a, b);
+		break;
+	case PPC_INS_CREQV:
+		bit = INV(XOR(a, b));
+		break;
+	}
+	return SETG(field, LOGOR(LOGAND(VARG(field), UN(4, ~mask & 0xf)), ITE(bit, UN(4, mask), UN(4, 0))));
+}
+
 static RzILOpEffect *cr_logical(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, const cs_mode mode) {
 	rz_return_val_if_fail(handle && insn, EMPTY());
 	ut32 id = insn->id;
@@ -1712,7 +1836,7 @@ static RzILOpEffect *cr_logical(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, c
 	if (id == PPC_INS_MCRF) {
 		return SETG(cs_reg_name(handle, INSOP(0).reg), VARG(cs_reg_name(handle, INSOP(1).reg)));
 	}
-	NOT_IMPLEMENTED;
+	return cr_bits_op(id, rz_read_ble32(insn->bytes, IN_BE_MODE));
 }
 
 /**
@@ -1813,6 +1937,7 @@ RZ_IPI RZ_OWN RZ_NULLABLE RzILOpEffect *rz_ppc_cs_get_il_op(RZ_BORROW csh handle
 	case PPC_INS_LWBRX:
 	case PPC_INS_LWZ:
 	case PPC_INS_LWZU:
+	case PPC_INS_LMW:
 	case PPC_INS_LWZUX:
 	case PPC_INS_LWZX:
 	case PPC_INS_LBZCIX:
@@ -2225,7 +2350,6 @@ RZ_IPI RZ_OWN RZ_NULLABLE RzILOpEffect *rz_ppc_cs_get_il_op(RZ_BORROW csh handle
 	case PPC_INS_CRMOVE:
 	case PPC_INS_CRCLR:
 #endif
-		NOT_IMPLEMENTED;
 	case PPC_INS_MCRF:
 		lop = cr_logical(handle, insn, mode);
 		break;
