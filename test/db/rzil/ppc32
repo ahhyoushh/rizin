@@ -287,3 +287,64 @@ r3 = 0x0
  r3: 0x00000040
 EOF
 RUN
+
+NAME=Store multiple words and moves to the special registers
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=ppc
+e asm.bits=32
+e cfg.bigendian=true
+wx bfa10014bfc000607c6001247ca000a67c70e3a67c79fba67c90e2a6 @ 0
+pi 7 @ 0
+aezi
+aezv r1 0x40
+aezv r3 0x12345678
+aezv r29 0x11111111
+aezv r30 0x22222222
+aezv r31 0x33333333
+aezs 7
+p8 20 @ 0x54
+aezv msr
+aezv r5
+echo -- the cpu is not known
+aezv spr_912
+aezv spr_1017
+aezv r4
+echo -- gekko and broadway
+e asm.cpu=ps
+aezi
+aezv r3 0x9abcdef0
+aezs 7
+aezv gqr0
+aezv l2cr
+aezv r4
+aezv spr_912
+EOF
+EXPECT=<<EOF
+stmw r29, 0x14(r1)
+stmw r30, 0x60(0)
+mtmsr r3
+mfmsr r5
+mtspr 0x390, r3
+mtspr 0x3f9, r3
+mfspr r4, 0x390
+r1 = 0x40
+r3 = 0x12345678
+r29 = 0x11111111
+r30 = 0x22222222
+r31 = 0x33333333
+1111111122222222333333332222222233333333
+ msr: 0x0000000012345678
+ r5: 0x12345678
+-- the cpu is not known
+ spr_912: 0x12345678
+ spr_1017: 0x12345678
+ r4: 0x12345678
+-- gekko and broadway
+r3 = 0x9abcdef0
+ gqr0: 0x9abcdef0
+ l2cr: 0x9abcdef0
+ r4: 0x9abcdef0
+ spr_912: 0x12345678
+EOF
+RUN

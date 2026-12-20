@@ -829,3 +829,53 @@ ERROR: I128/U128 not supported
 ERROR: I128/U128 not supported
 EOF
 RUN
+
+NAME=Moves to the special registers and store multiple words
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=ppc
+e asm.bits=64
+e cfg.bigendian=true
+wx 7c6001247c8101247ccc42a67c62e3a67ce2e2a6bfe50000 @ 0
+pi 6 @ 0
+aezi
+aezv r3 0xaaaabbbb0000c003
+aezv r4 2
+aezv r5 0x60
+aezv r31 0xffffffff12345678
+aezv msr 0x9000000000001001
+aezv tbu 1
+aezv tbl 2
+aezv ppr 5
+aezs
+aezv msr
+aezs 5
+aezv msr
+aezv r6
+aezv ppr
+aezv r7
+p8 4 @ 0x60
+EOF
+EXPECT=<<EOF
+mtmsr r3
+mtmsr r4, 1
+mfspr r6, 0x10c
+mtspr 0x382, r3
+mfspr r7, 0x382
+stmw r31, 0(r5)
+r3 = 0xaaaabbbb0000c003
+r4 = 0x2
+r5 = 0x60
+r31 = 0xffffffff12345678
+msr = 0x9000000000001001
+tbu = 0x1
+tbl = 0x2
+ppr = 0x5
+ msr: 0x900000000000d033
+ msr: 0x9000000000005033
+ r6: 0x0000000100000002
+ ppr: 0x0000c00300000005
+ r7: 0x000000000000c003
+12345678
+EOF
+RUN
