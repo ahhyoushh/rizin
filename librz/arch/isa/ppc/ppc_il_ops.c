@@ -9,6 +9,20 @@
 #include <capstone/capstone.h>
 #include <rz_il/rz_il_opbuilder_begin.h>
 
+/**
+ * \brief Returns the value of the operand (RA|0): the instructions which use it
+ * read the constant 0, and not the register r0, when the field RA is 0.
+ *
+ * \param reg_name name of the register from capstone: NULL or "0" when the field is 0
+ * \return the content of the register, or NULL when the operand is 0
+ */
+static RZ_OWN RZ_NULLABLE RzILOpPure *ra_or_zero(RZ_NULLABLE RZ_BORROW const char *reg_name) {
+	if (!reg_name || !strcmp(reg_name, "0")) {
+		return NULL;
+	}
+	return VARG(reg_name);
+}
+
 static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, const cs_mode mode) {
 	rz_return_val_if_fail(handle && insn, EMPTY());
 	ut32 id = insn->id;
@@ -84,11 +98,7 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 	case PPC_INS_LHZCIX:
 	case PPC_INS_LWZCIX:
 	case PPC_INS_LDCIX:
-#if CS_NEXT_VERSION >= 6
-		base = VARG(rA);
-#else
-		base = rA ? VARG(rA) : NULL;
-#endif
+		base = ra_or_zero(rA);
 		if (ppc_is_x_form(id)) {
 			disp = VARG(rB);
 		} else {
@@ -97,13 +107,16 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 			disp = EXTEND(PPC_ARCH_BITS, imm);
 		}
 		ea = base ? ADD(base, disp) : disp;
-		RzILOpPure *loadw = LOADW(mem_acc_size, VARLP("ea"));
+		RzILOpPure *loadw = LOADW(mem_acc_size, update_ra ? VARL("ea") : VARLP("ea"));
 		if (ppc_is_algebraic(id)) {
 			into_rt = EXTEND(PPC_ARCH_BITS, VARLP("loadw"));
 		} else {
 			into_rt = EXTZ(VARLP("loadw"));
 		}
-		into_rt = LET("ea", ea, LET("loadw", loadw, into_rt));
+		into_rt = LET("loadw", loadw, into_rt);
+		if (!update_ra) {
+			into_rt = LET("ea", ea, into_rt);
+		}
 		break;
 	case PPC_INS_LWARX:
 	case PPC_INS_LDARX:
@@ -112,16 +125,13 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 	case PPC_INS_LHBRX:
 	case PPC_INS_LWBRX:
 	case PPC_INS_LDBRX:
-#if CS_NEXT_VERSION >= 6
-		base = VARG(rA);
-#else
-		base = rA ? VARG(rA) : NULL;
-#endif
+		base = ra_or_zero(rA);
 		disp = VARG(rB);
 		ea = base ? ADD(base, disp) : disp;
 
 #define LB(i) LOADW(8, ADD(VARLP("ea"), UA(i)))
-		if (IN_BE_MODE) {
+		// The bytes are in the opposite order of the endianness.
+		if (!IN_BE_MODE) {
 			if (id == PPC_INS_LHBRX) {
 				into_rt = LET("ea", ea, APPEND(LB(0), LB(1)));
 			} else if (id == PPC_INS_LWBRX) {
@@ -174,9 +184,11 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 	}
 
 	rz_return_val_if_fail(into_rt, NULL);
-	RzILOpEffect *res = SETG(rT, into_rt);
-	RzILOpEffect *update = update_ra ? SETG(rA, DUP(ea)) : EMPTY();
-	return SEQ2(res, update);
+	if (update_ra) {
+		// RT can be the same register as RB, so RA is set from the saved address.
+		return SEQ3(SETL("ea", ea), SETG(rT, into_rt), SETG(rA, VARL("ea")));
+	}
+	return SEQ2(SETG(rT, into_rt), EMPTY());
 }
 
 /**
@@ -239,13 +251,11 @@ static RzILOpEffect *store_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, con
 #if CS_NEXT_VERSION >= 6
 		rA = cs_reg_name(handle, INSOP(0).mem.base);
 		rB = cs_reg_name(handle, INSOP(0).mem.offset);
-		base = VARG(rA);
 #else
 		rA = cs_reg_name(handle, INSOP(0).reg);
 		rB = cs_reg_name(handle, INSOP(1).reg);
-		base = rA ? VARG(rA) : NULL;
 #endif
-
+		base = ra_or_zero(rA);
 		ea = base ? ADD(base, VARG(rB)) : VARG(rB);
 		// Align EA
 		ea = LOGAND(ea, SHIFTL0(UA(-1), U8(r)));
@@ -273,11 +283,7 @@ static RzILOpEffect *store_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, con
 	case PPC_INS_STHCIX:
 	case PPC_INS_STWCIX:
 	case PPC_INS_STDCIX:
-#if CS_NEXT_VERSION >= 6
-		base = VARG(rA);
-#else
-		base = rA ? VARG(rA) : NULL;
-#endif
+		base = ra_or_zero(rA);
 		if (ppc_is_x_form(id)) {
 			disp = VARG(rB);
 		} else {

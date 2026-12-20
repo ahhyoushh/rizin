@@ -242,6 +242,7 @@ static char *ppc_get_reg_profile(RzAnalysis *analysis) {
 	if (analysis->bits == 64) {
 		p =
 			"=PC	pc\n"
+			"=LR	lr\n"
 			"=SP	r1\n"
 			"=BP	r31\n"
 			"=SN	r3\n" // also for ret
@@ -503,6 +504,7 @@ static char *ppc_get_reg_profile(RzAnalysis *analysis) {
 	} else {
 		p =
 			"=PC	pc\n"
+			"=LR	lr\n"
 			"=SP	r1\n"
 			"=BP	r31\n"
 			"=SN	r3\n" // also for ret

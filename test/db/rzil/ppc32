@@ -231,3 +231,59 @@ QSMwX\x14Q_El\x17\x7fnx\x7f\x1c
 Hello from RzIL!
 EOF
 RUN
+
+NAME=Byte reversed loads and loads with update
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=ppc
+e asm.bits=32
+echo -- cfg.bigendian=true
+e cfg.bigendian=true
+wx 7ca0242c80c400007c83206e @ 0
+wx 11223344 @ 0x40
+pi 3 @ 0
+aezi
+aezv r4 0x40
+aezv r3 0
+aezs 3
+aezv r5
+aezv r6
+aezv r4
+aezv r3
+echo -- cfg.bigendian=false
+e cfg.bigendian=false
+wx 2c24a07c0000c4806e20837c @ 0
+wx 11223344 @ 0x40
+pi 3 @ 0
+aezi
+aezv r4 0x40
+aezv r3 0
+aezs 3
+aezv r5
+aezv r6
+aezv r4
+aezv r3
+EOF
+EXPECT=<<EOF
+-- cfg.bigendian=true
+lwbrx r5, 0, r4
+lwz r6, 0(r4)
+lwzux r4, r3, r4
+r4 = 0x40
+r3 = 0x0
+ r5: 0x44332211
+ r6: 0x11223344
+ r4: 0x11223344
+ r3: 0x00000040
+-- cfg.bigendian=false
+lwbrx r5, 0, r4
+lwz r6, 0(r4)
+lwzux r4, r3, r4
+r4 = 0x40
+r3 = 0x0
+ r5: 0x11223344
+ r6: 0x44332211
+ r4: 0x44332211
+ r3: 0x00000040
+EOF
+RUN
