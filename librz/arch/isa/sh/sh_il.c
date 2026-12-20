@@ -274,7 +274,8 @@ typedef struct sh_param_helper_t {
  * \return st16
  */
 st16 convert_to_st12(ut16 num) {
-	return (num << 4) >> 4;
+	// the shift is done on an int, so the sign bit needs the cast.
+	return (st16)(num << 4) >> 4;
 }
 
 /**
