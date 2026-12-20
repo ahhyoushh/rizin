@@ -433,3 +433,82 @@ cr3 = 0xf
  r31: 0x33333333
 EOF
 RUN
+
+NAME=Load and store string word immediate
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=ppc
+echo -- 32 bits, big endian
+e asm.bits=32
+e cfg.bigendian=true
+w0 256 @ 0
+wx 7fc454aa7fc555aa7ca404aa7ce01caa @ 0
+wx 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 @ 0x40
+pi 4 @ 0
+aezi
+aezv r4 0x40
+aezv r5 0x80
+aezs
+aezv r30
+aezv r31
+aezv r0
+aezs
+p8 12 @ 0x80
+aezs
+aezv r5
+aezv r12
+aezs
+aezv r7
+echo -- 32 bits, little endian
+e asm.bits=32
+e cfg.bigendian=false
+w0 256 @ 0
+wx aa54c47faa55c57faa04a47caa1ce07c @ 0
+wx 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 @ 0x40
+pi 4 @ 0
+aezi
+aezv r4 0x40
+aezv r5 0x80
+aezs
+aezv r30
+aezv r31
+aezv r0
+aezs
+p8 12 @ 0x80
+aezs
+aezv r5
+aezv r12
+aezs
+aezv r7
+EOF
+EXPECT=<<EOF
+-- 32 bits, big endian
+lswi r30, r4, 0xa
+stswi r30, r5, 0xa
+lswi r5, r4, 0
+lswi r7, r0, 3
+r4 = 0x40
+r5 = 0x80
+ r30: 0x01020304
+ r31: 0x05060708
+ r0: 0x090a0000
+0102030405060708090a0000
+ r5: 0x01020304
+ r12: 0x1d1e1f20
+ r7: 0x7fc45400
+-- 32 bits, little endian
+lswi r30, r4, 0xa
+stswi r30, r5, 0xa
+lswi r5, r4, 0
+lswi r7, r0, 3
+r4 = 0x40
+r5 = 0x80
+ r30: 0x01020304
+ r31: 0x05060708
+ r0: 0x090a0000
+0102030405060708090a0000
+ r5: 0x01020304
+ r12: 0x1d1e1f20
+ r7: 0xaa54c400
+EOF
+RUN

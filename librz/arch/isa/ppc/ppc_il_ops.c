@@ -65,6 +65,100 @@ static RZ_OWN RZ_NULLABLE RzILOpEffect *load_multiple(csh handle, ut32 first, RZ
 	return SEQ2(SETL("ea", ea), loads);
 }
 
+/**
+ * \brief Returns the address of a byte of a string, relative to the local variable "ea".
+ *
+ * \param offset The offset of the byte.
+ * \param mode The capstone mode.
+ * \return The address.
+ */
+static RZ_OWN RzILOpPure *string_addr(ut32 offset, const cs_mode mode) {
+	return offset ? ADD(VARL("ea"), UA(offset)) : VARL("ea");
+}
+
+/**
+ * \brief Loads up to 4 bytes of a string into a word; the first byte is always the most
+ * significant one and the missing ones are 0.
+ *
+ * \param offset The offset of the first byte.
+ * \param count The number of bytes, from 1 to 4.
+ * \param mode The capstone mode.
+ * \return The word (32 bits).
+ */
+static RZ_OWN RzILOpPure *load_string_word(ut32 offset, ut32 count, const cs_mode mode) {
+	if (count == 4 && IN_BE_MODE) {
+		return LOADW(PPC_WORD, string_addr(offset, mode));
+	}
+	RzILOpPure *word = LOADW(PPC_BYTE, string_addr(offset, mode));
+	for (ut32 i = 1; i < count; i++) {
+		word = APPEND(word, LOADW(PPC_BYTE, string_addr(offset + i, mode)));
+	}
+	return count < 4 ? APPEND(word, UN(PPC_WORD - count * PPC_BYTE, 0)) : word;
+}
+
+/**
+ * \brief Stores the first bytes of the low word of a register, from the most significant one.
+ *
+ * \param reg The name of the register.
+ * \param offset The offset of the first byte.
+ * \param count The number of bytes, from 1 to 4.
+ * \param mode The capstone mode.
+ * \return The effect which stores the bytes.
+ */
+static RZ_OWN RzILOpEffect *store_string_word(RZ_NONNULL RZ_BORROW const char *reg, ut32 offset, ut32 count, const cs_mode mode) {
+	if (count == 4 && IN_BE_MODE) {
+		return STOREW(string_addr(offset, mode), UNSIGNED(PPC_WORD, VARG(reg)));
+	}
+	// The sequence is built from the last byte to the first one.
+	RzILOpEffect *stores = NULL;
+	for (ut32 i = count; i > 0; i--) {
+		ut32 n = i - 1;
+		RzILOpPure *byte = UNSIGNED(PPC_BYTE, SHIFTR0(VARG(reg), U8(24 - n * 8)));
+		RzILOpEffect *store = STOREW(string_addr(offset + n, mode), byte);
+		stores = stores ? SEQ2(store, stores) : store;
+	}
+	return stores;
+}
+
+/**
+ * \brief Lifts lswi and stswi: they move NB bytes (32 when NB is 0) between the memory
+ * at (RA|0) and the low words of consecutive registers; r0 follows r31.
+ *
+ * \param handle The capstone handle.
+ * \param insn The capstone instruction.
+ * \param mode The capstone mode.
+ * \return The effect, or NULL if the operands are not valid.
+ */
+static RZ_OWN RZ_NULLABLE RzILOpEffect *string_word_op(csh handle, RZ_NONNULL RZ_BORROW cs_insn *insn, const cs_mode mode) {
+	const bool is_load = insn->id == PPC_INS_LSWI;
+	const ut32 first = INSOP(0).reg;
+	const ut32 index = gpr_number(handle, first);
+	const ut32 bytes = INSOP(2).imm ? INSOP(2).imm : 32;
+	if (index >= PPC_GPR_COUNT || bytes > 32) {
+		return NULL;
+	}
+	// Capstone calls the operand r0 also when it is the constant 0.
+	const ut32 base = gpr_number(handle, INSOP(1).reg);
+	RzILOpPure *ea = base > 0 && base < PPC_GPR_COUNT ? VARG(cs_reg_name(handle, INSOP(1).reg)) : UA(0);
+
+	// The sequence is built from the last register to the first one.
+	RzILOpEffect *moves = NULL;
+	for (ut32 i = (bytes + 3) / 4; i > 0; i--) {
+		ut32 offset = (i - 1) * 4;
+		ut32 count = RZ_MIN(bytes - offset, 4);
+		const char *reg = cs_reg_name(handle, first - index + (index + i - 1) % PPC_GPR_COUNT);
+		RzILOpEffect *move;
+		if (is_load) {
+			RzILOpPure *word = load_string_word(offset, count, mode);
+			move = SETG(reg, IN_64BIT_MODE ? EXTZ(word) : word);
+		} else {
+			move = store_string_word(reg, offset, count, mode);
+		}
+		moves = moves ? SEQ2(move, moves) : move;
+	}
+	return SEQ2(SETL("ea", ea), moves);
+}
+
 static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, const cs_mode mode) {
 	rz_return_val_if_fail(handle && insn, EMPTY());
 	ut32 id = insn->id;
@@ -221,7 +315,7 @@ static RzILOpEffect *load_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, cons
 		NOT_IMPLEMENTED;
 	// String word
 	case PPC_INS_LSWI:
-		NOT_IMPLEMENTED;
+		return string_word_op(handle, insn, mode);
 	// VSX Scalar
 	case PPC_INS_LXSDX:
 	// VSX Vector
@@ -393,7 +487,7 @@ static RzILOpEffect *store_op(RZ_BORROW csh handle, RZ_BORROW cs_insn *insn, con
 		break;
 	// String word
 	case PPC_INS_STSWI:
-		NOT_IMPLEMENTED;
+		return string_word_op(handle, insn, mode);
 	// Vector
 	case PPC_INS_STVEBX:
 	case PPC_INS_STVEHX:
@@ -1937,6 +2031,7 @@ RZ_IPI RZ_OWN RZ_NULLABLE RzILOpEffect *rz_ppc_cs_get_il_op(RZ_BORROW csh handle
 	case PPC_INS_LWBRX:
 	case PPC_INS_LWZ:
 	case PPC_INS_LWZU:
+	case PPC_INS_LSWI:
 	case PPC_INS_LMW:
 	case PPC_INS_LWZUX:
 	case PPC_INS_LWZX:

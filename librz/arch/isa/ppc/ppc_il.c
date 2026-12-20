@@ -127,6 +127,7 @@ RZ_IPI st32 ppc_get_mem_acc_size(ut32 insn_id) {
 	case PPC_INS_LWZUX:
 	case PPC_INS_LWZX:
 	case PPC_INS_LMW:
+	case PPC_INS_LSWI:
 	case PPC_INS_STW:
 	case PPC_INS_STWBRX:
 	case PPC_INS_STWCX:
@@ -134,6 +135,7 @@ RZ_IPI st32 ppc_get_mem_acc_size(ut32 insn_id) {
 	case PPC_INS_STWUX:
 	case PPC_INS_STWX:
 	case PPC_INS_STMW:
+	case PPC_INS_STSWI:
 	case PPC_INS_LWZCIX:
 	case PPC_INS_STWCIX:
 		return PPC_WORD;
