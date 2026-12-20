@@ -235,6 +235,10 @@ static int v850_op(RzAnalysis *analysis, RzAnalysisOp *op, ut64 addr, const ut8 
 		break;
 	case V850_BCOND:
 		op->jump = addr + (st32)(inst.disp);
+		if (get_cond(&inst) == C_BR) {
+			op->type = RZ_ANALYSIS_OP_TYPE_JMP;
+			break;
+		}
 		op->fail = addr + inst.byte_size;
 		op->type = RZ_ANALYSIS_OP_TYPE_CJMP;
 		break;

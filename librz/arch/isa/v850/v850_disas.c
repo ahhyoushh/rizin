@@ -407,7 +407,7 @@ static bool decode_formatIII(V850_Inst *inst) {
 
 static bool decode_formatIV_1(V850_Inst *inst) {
 	ut8 opcode = get_opcode(inst, 7, 10);
-	inst->disp = V850_word(inst, 2) & 0x7f;
+	inst->disp = V850_word(inst, 1) & 0x7f;
 	switch (opcode) {
 	case 0x6: inst->id = V850_SLDB; break;
 	case 0x8:
@@ -440,7 +440,7 @@ static bool decode_formatIV_1(V850_Inst *inst) {
 
 static bool decode_formatIV_2(V850_Inst *inst) {
 	ut8 opcode = get_opcode(inst, 4, 10);
-	inst->disp = V850_word(inst, 2) & 0xf;
+	inst->disp = V850_word(inst, 1) & 0xf;
 	switch (opcode) {
 	case 0x6: inst->id = V850_SLDBU; break;
 	case 0x7:
