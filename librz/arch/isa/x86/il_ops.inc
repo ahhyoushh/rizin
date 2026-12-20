@@ -244,13 +244,59 @@ IL_LIFTER(bsf) {
 
 /**
  * CBW
- * Convert byte to word
- * 98 | Valid | Valid
+ * Convert byte to word (sign extension)
+ * 66 98 | Valid | Valid
  */
 IL_LIFTER(cbw) {
-	/* The UNSIGNED(16, ...) cast is useless in case of 32 bits,
-	but removing it will cause issues for 16-bit */
-	return x86_il_set_reg(X86_REG_AX, UNSIGNED(16, x86_il_get_reg(X86_REG_AL)));
+	return x86_il_set_reg(X86_REG_AX, SIGNED(16, x86_il_get_reg(X86_REG_AL)));
+}
+
+/**
+ * CWDE
+ * Convert word to doubleword (sign extension)
+ * 98 | Valid | Valid
+ */
+IL_LIFTER(cwde) {
+	return x86_il_set_reg(X86_REG_EAX, SIGNED(32, x86_il_get_reg(X86_REG_AX)));
+}
+
+/**
+ * CDQE
+ * Convert doubleword to quadword (sign extension)
+ * REX.W + 98 | Valid | N.E.
+ */
+IL_LIFTER(cdqe) {
+	return x86_il_set_reg(X86_REG_RAX, SIGNED(64, x86_il_get_reg(X86_REG_EAX)));
+}
+
+/**
+ * CWD
+ * Convert word to doubleword (DX:AX)
+ * 66 99 | Valid | Valid
+ */
+IL_LIFTER(cwd) {
+	/* every bit of the destination is the sign of the source */
+	return x86_il_set_reg(X86_REG_DX, SHIFTRA(x86_il_get_reg(X86_REG_AX), U8(15)));
+}
+
+/**
+ * CDQ
+ * Convert doubleword to quadword (EDX:EAX)
+ * 99 | Valid | Valid
+ */
+IL_LIFTER(cdq) {
+	/* every bit of the destination is the sign of the source */
+	return x86_il_set_reg(X86_REG_EDX, SHIFTRA(x86_il_get_reg(X86_REG_EAX), U8(31)));
+}
+
+/**
+ * CQO
+ * Convert quadword to double quadword (RDX:RAX)
+ * REX.W + 99 | Valid | N.E.
+ */
+IL_LIFTER(cqo) {
+	/* every bit of the destination is the sign of the source */
+	return x86_il_set_reg(X86_REG_RDX, SHIFTRA(x86_il_get_reg(X86_REG_RAX), U8(63)));
 }
 
 /**
