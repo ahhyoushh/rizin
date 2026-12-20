@@ -2120,9 +2120,9 @@ static RzILOpEffect *store_op(const csh handle, const cs_insn *insn, const cs_mo
 			}
 			RzILOpPure *rval = NULL;
 			if (is_v8_register && (insn->id == SPARC_INS_STD || insn->id == SPARC_INS_STDA)) {
-				rval = UNSIGNED(32, VARG(reg));
+				rval = UNSIGNED(32, SVARG(reg));
 			} else {
-				rval = VARG(reg);
+				rval = SVARG(reg);
 			}
 			val = !val ? rval : APPEND(rval, val);
 		}
@@ -2206,7 +2206,7 @@ static RzILOpEffect *swap_op(const csh handle, const cs_insn *insn, const cs_mod
 			rz_il_op_pure_free(ea);
 			return NULL;
 		}
-		return SEQ3(SETL("mem_val", LOADWI(asi, SPARC_WORD, DUP(ea))), STOREWI(asi, ea, UNSIGNED(32, VARG(dst))), SSETG(dst, CAST_UA(VARL("mem_val"))));
+		return SEQ3(SETL("mem_val", LOADWI(asi, SPARC_WORD, DUP(ea))), STOREWI(asi, ea, UNSIGNED(32, SVARG(dst))), SSETG(dst, CAST_UA(VARL("mem_val"))));
 	}
 	case SPARC_INS_CASA:
 	case SPARC_INS_CASXA: {
@@ -2217,12 +2217,12 @@ static RzILOpEffect *swap_op(const csh handle, const cs_insn *insn, const cs_mod
 		}
 		if (insn->id == SPARC_INS_CASA) {
 			RzILOpPure *rs = UNSIGNED(32, rz_sparc_cs_get_operand(handle, insn, mode, 2, 0));
-			RzILOpEffect *swap = SEQ2(STOREWI(asi, ea, UNSIGNED(32, VARG(dst))), SSETG(dst, CAST_UA(VARL("mem_val"))));
+			RzILOpEffect *swap = SEQ2(STOREWI(asi, ea, UNSIGNED(32, SVARG(dst))), SSETG(dst, CAST_UA(VARL("mem_val"))));
 			RzILOpEffect *set = SSETG(dst, CAST_UA(VARL("mem_val")));
 			return SEQ2(SETL("mem_val", LOADWI(asi, SPARC_WORD, DUP(ea))), BRANCH(EQ(VARL("mem_val"), rs), swap, set));
 		}
 		RzILOpPure *rs = rz_sparc_cs_get_operand(handle, insn, mode, 2, 0);
-		RzILOpEffect *swap = SEQ2(STOREWI(asi, ea, VARG(dst)), SSETG(dst, VARL("mem_val")));
+		RzILOpEffect *swap = SEQ2(STOREWI(asi, ea, SVARG(dst)), SSETG(dst, VARL("mem_val")));
 		RzILOpEffect *set = SSETG(dst, VARL("mem_val"));
 		return SEQ2(SETL("mem_val", LOADWI(asi, SPARC_DOUBLE_WORD, DUP(ea))), BRANCH(EQ(VARL("mem_val"), rs), swap, set));
 	}

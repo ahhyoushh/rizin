@@ -286,13 +286,13 @@ RZ_IPI RzILOpPure *rz_sparc_freg_to_fpure(const csh handle, sparc_reg base_reg, 
 	return NULL;
 }
 
-static RzILOpPure *get_reg_as_varg(RZ_BORROW csh handle, sparc_reg reg) {
+static RzILOpPure *get_reg_as_varg(RZ_BORROW csh handle, cs_mode mode, sparc_reg reg) {
 	const char *reg_name = cs_reg_name(handle, reg);
 	if (!reg_name) {
 		RZ_LOG_ERROR("Getting register name failed.\n");
 		return NULL;
 	}
-	return VARG(reg_name);
+	return SVARG(reg_name);
 }
 
 /**
@@ -327,19 +327,19 @@ RZ_IPI RzILOpPure *rz_sparc_cs_get_operand(RZ_BORROW csh handle, const cs_insn *
 			// PC
 			return UA(insn->address);
 		} else if (!is_float_reg(op->reg) || float_width == 0) {
-			return get_reg_as_varg(handle, op->reg);
+			return get_reg_as_varg(handle, mode, op->reg);
 		}
 		return rz_sparc_freg_to_fpure(handle, op->reg, float_width);
 	case SPARC_OP_IMM:
 		return S64(op->imm);
 	case SPARC_OP_MEM: {
-		RzILOpPure *base = get_reg_as_varg(handle, op->mem.base);
+		RzILOpPure *base = get_reg_as_varg(handle, mode, op->mem.base);
 		if (!base || (op->mem.disp == 0 && op->mem.index == SPARC_REG_INVALID)) {
 			return base;
 		} else if (op->mem.disp != 0) {
 			return ADD(base, SA(op->mem.disp));
 		} else if (op->mem.index != SPARC_REG_INVALID) {
-			RzILOpPure *index = get_reg_as_varg(handle, op->mem.index);
+			RzILOpPure *index = get_reg_as_varg(handle, mode, op->mem.index);
 			return ADD(base, index);
 		}
 		return base;
@@ -541,6 +541,19 @@ RZ_IPI RzILOpEffect *rz_sparc_2args_ccr(RzSparcCCROp op, RzILOpPure *arg0, RzILO
 	}
 
 	return SEQ3(set_args, res128, update_ccr);
+}
+
+/**
+ * \brief Reads the global variable \p gname. G0 is always 0.
+ *
+ * \param gname The global variable name.
+ * \param mode The current Capstone mode.
+ *
+ * \return The constant 0 if gname == "g0", otherwise VARG(gname).
+ */
+RZ_IPI RZ_OWN RzILOpPure *rz_sparc_get_g(RZ_NONNULL const char *gname, cs_mode mode) {
+	rz_return_val_if_fail(gname, NULL);
+	return RZ_STR_EQ(gname, "g0") ? UA(0) : VARG(gname);
 }
 
 /**

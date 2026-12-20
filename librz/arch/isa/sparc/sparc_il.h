@@ -123,6 +123,7 @@
 #define GET_FCC_UN(n) EQ(UA(3), LOGAND(SHIFTR0(VARG("fsr"), U8((n == 0 ? 10 : ((2 * (n - 1)) + 32)))), UA(3)))
 
 #define SSETG(gname, gval) rz_sparc_set_g(gname, gval)
+#define SVARG(gname)       rz_sparc_get_g(gname, mode)
 
 typedef enum {
 	RZ_SPARC_CCR_OP_ADD,
@@ -232,6 +233,7 @@ RZ_IPI const char *rz_sparc_get_next_reg_name(const csh handle, sparc_reg base_r
 RZ_IPI RzILOpPure *rz_sparc_freg_to_fpure(const csh handle, sparc_reg base_reg, size_t width);
 RZ_IPI RzILOpEffect *rz_sparc_fpure_to_freg(const csh handle, cs_mode mode, sparc_reg dst_reg, RzILOpFloat *src, size_t width);
 RZ_IPI RzILOpEffect *rz_sparc_bv_to_consec_regs(const csh handle, cs_mode mode, sparc_reg dst_reg, RzILOpBitVector *bv, size_t width);
+RZ_IPI RZ_OWN RzILOpPure *rz_sparc_get_g(RZ_NONNULL const char *gname, cs_mode mode);
 RZ_IPI RzILOpEffect *rz_sparc_set_g(const char *gname, RzILOpPure *gval);
 RZ_IPI RZ_OWN RzILOpBool *add_overflow(RZ_OWN RzILOpBitVector *a, RZ_OWN RzILOpBitVector *b, RZ_OWN RzILOpBitVector *res);
 RZ_IPI RZ_OWN RzILOpBool *sub_overflow(RZ_OWN RzILOpBitVector *a, RZ_OWN RzILOpBitVector *b, RZ_OWN RzILOpBitVector *res);

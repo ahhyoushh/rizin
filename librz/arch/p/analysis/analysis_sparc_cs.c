@@ -183,10 +183,12 @@ static int analyze_op(RzAnalysis *a, RzAnalysisOp *op, ut64 addr, const ut8 *buf
 							delayed_branch->perform_jmp)),
 						rz_il_op_new_nop());
 				} else {
+					// The condition uses the flags before the delay slot, which can change them.
+					RzILOpEffect *set_cond = rz_il_op_new_set("branch_cond", true, delayed_branch->cond);
 					op->il_op = rz_il_op_new_seq(
-						delayed_branch->set_ea, rz_il_op_new_seq(
+						rz_il_op_new_seq(delayed_branch->set_ea, set_cond), rz_il_op_new_seq(
 						op->il_op,
-						rz_il_op_new_branch(delayed_branch->cond,
+						rz_il_op_new_branch(rz_il_op_new_var("branch_cond", RZ_IL_VAR_KIND_LOCAL),
 							delayed_branch->perform_jmp,
 							rz_il_op_new_nop())));
 				}
